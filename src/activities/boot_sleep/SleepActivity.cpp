@@ -6,6 +6,7 @@
 #include <FontCacheManager.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
+#include <HalClock.h>
 #include <HalDisplay.h>
 #include <HalGPIO.h>
 #include <HalStorage.h>
@@ -647,6 +648,8 @@ void SleepActivity::onEnter() {
       return renderBlankSleepScreen();
     case (CrossPointSettings::SLEEP_SCREEN_MODE::CUSTOM):
       return renderCustomSleepScreen();
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::DAILY):
+      return renderDailySleepScreen();
     case (CrossPointSettings::SLEEP_SCREEN_MODE::COVER):
       return renderCoverSleepScreen();
     case (CrossPointSettings::SLEEP_SCREEN_MODE::COVER_CUSTOM):
@@ -703,6 +706,38 @@ void SleepActivity::renderCustomSleepScreen() const {
   }
 
   renderDefaultSleepScreen();
+}
+
+// Shows /daily/MM-DD.bmp for today's local date, so one folder of 366 images
+// repeats every year. Without a valid clock or a file for today, falls back to
+// the Custom sleep screen.
+void SleepActivity::renderDailySleepScreen() const {
+  struct tm local {};
+  if (!halClock.localTime(local) || local.tm_year < 100 || local.tm_year > 199) {
+    LOG_DBG("SLP", "Daily: no valid clock, using custom");
+    return renderCustomSleepScreen();
+  }
+
+  char path[20];
+  snprintf(path, sizeof(path), "/daily/%02d-%02d.bmp", local.tm_mon + 1, local.tm_mday);
+
+  HalFile file;
+  if (Storage.openFileForRead("SLP", path, file)) {
+    Bitmap bitmap(file, true,
+                  renderer.grayscaleCapabilities(sleepGrayscaleMode(renderer)).supported() &&
+                      display.getController() == HalDisplay::Controller::SSD1677 &&
+                      SETTINGS.sleepScreenCoverFilter == CrossPointSettings::SLEEP_SCREEN_COVER_FILTER::NO_FILTER);
+    if (bitmap.parseHeaders() == BmpReaderError::Ok) {
+      LOG_DBG("SLP", "Daily: loading %s", path);
+      renderBitmapSleepScreen(bitmap);
+      file.close();
+      return;
+    }
+    file.close();
+  }
+
+  LOG_DBG("SLP", "Daily: %s missing or invalid, using custom", path);
+  renderCustomSleepScreen();
 }
 
 // Sleep screens paint with a single HALF refresh (stock parity): the OEM X4

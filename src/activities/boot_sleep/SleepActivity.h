@@ -15,6 +15,7 @@ class SleepActivity final : public Activity {
  private:
   void renderDefaultSleepScreen() const;
   void renderCustomSleepScreen() const;
+  void renderDailySleepScreen() const;
   void renderCoverSleepScreen() const;
   void renderBitmapSleepScreen(const Bitmap& bitmap, bool preserveBackground = false, int bookmarkPercent = -1) const;
   bool renderSleepOverlayFile(HalFile& file, const char* pathForLog) const;
