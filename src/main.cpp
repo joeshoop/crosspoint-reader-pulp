@@ -335,6 +335,16 @@ static void deliverSleepPluginEvents() {
   }
 }
 
+// Seconds until 00:01 local time, so the Daily sleep screen can redraw
+// overnight. 0 (no timer wake) for other modes or without a valid clock.
+static uint32_t dailyRefreshWakeSec() {
+  if (SETTINGS.sleepScreen != CrossPointSettings::SLEEP_SCREEN_MODE::DAILY) return 0;
+  struct tm today {};
+  if (!halClock.localTime(today) || today.tm_year < 100 || today.tm_year > 199) return 0;
+  const uint32_t sinceMidnight = today.tm_hour * 3600 + today.tm_min * 60 + today.tm_sec;
+  return 86400 - sinceMidnight + 60;
+}
+
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
@@ -380,7 +390,7 @@ void enterDeepSleep(bool fromTimeout = false) {
   Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
 
-  powerManager.startDeepSleep(gpio);
+  powerManager.startDeepSleep(gpio, dailyRefreshWakeSec());
 }
 
 void setupDisplayAndFonts(bool seamless = false) {
@@ -428,6 +438,18 @@ void setupDisplayAndFonts(bool seamless = false) {
   sdFontSystem.begin(renderer);
 
   LOG_DBG("MAIN", "Fonts setup");
+}
+
+// Overnight timer wake: redraw the Daily sleep screen and sleep again. Leaves
+// reading state alone, so the next button wake resumes as before.
+static void refreshDailySleepScreen() {
+  LOG_DBG("MAIN", "Daily sleep screen refresh");
+  setupDisplayAndFonts();
+  activityManager.goToSleep();
+  halTiltSensor.deepSleep();
+  display.deepSleep();
+  Storage.prepareForDeepSleep();
+  powerManager.startDeepSleep(gpio, dailyRefreshWakeSec());
 }
 
 void setup() {
@@ -548,6 +570,9 @@ void setup() {
         powerManager.startDeepSleep(gpio);
       }
       wakePowerReleasePending = true;
+      break;
+    case HalGPIO::WakeupReason::Timer:
+      refreshDailySleepScreen();
       break;
     case HalGPIO::WakeupReason::AfterUSBPower:
       // Most devices return to sleep after a USB-powered cold boot.

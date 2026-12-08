@@ -74,7 +74,7 @@ void HalPowerManager::setPowerSaving(bool enabled) {
   xSemaphoreGive(modeMutex);
 }
 
-void HalPowerManager::startDeepSleep(HalGPIO& gpio) const {
+void HalPowerManager::startDeepSleep(HalGPIO& gpio, const uint32_t timerWakeSec) const {
 #if FREEINK_DEVICE_EEGO_A4
   // LM3630A and GSL share I2C; turn the light off before touch releases the bus.
   Frontlight.setOn(false);
@@ -95,9 +95,10 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio) const {
     // Release any surviving pad hold first: hold_en survives deep sleep via
     // the SDK's deepSleep() (esp_sleep_config_gpio_isolate +
     // gpio_deep_sleep_hold_en), and a held pad silently ignores the drive.
+    // A timer wake needs the chip powered, so keep the battery on instead.
     gpio_hold_dis(XTEINK_C3_GPIO13);
     gpio_set_direction(XTEINK_C3_GPIO13, GPIO_MODE_OUTPUT);
-    gpio_set_level(XTEINK_C3_GPIO13, 0);
+    gpio_set_level(XTEINK_C3_GPIO13, timerWakeSec > 0 ? 1 : 0);
     gpio_hold_en(XTEINK_C3_GPIO13);
   }
 #endif
@@ -148,6 +149,10 @@ void HalPowerManager::startDeepSleep(HalGPIO& gpio) const {
 
   // Waits for the power button to be physically released (so holding it doesn't
   // immediately wake the device again), then arms the wake source and sleeps.
+  if (timerWakeSec > 0) {
+    LOG_DBG("PWR", "Timer wake armed in %lu s", static_cast<unsigned long>(timerWakeSec));
+    esp_sleep_enable_timer_wakeup(static_cast<uint64_t>(timerWakeSec) * 1000000ULL);
+  }
   freeink::PowerManager::deepSleepUntilPowerButton();
 }
 

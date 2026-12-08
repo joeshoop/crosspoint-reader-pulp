@@ -712,14 +712,14 @@ void SleepActivity::renderCustomSleepScreen() const {
 // repeats every year. Without a valid clock or a file for today, falls back to
 // the Custom sleep screen.
 void SleepActivity::renderDailySleepScreen() const {
-  struct tm local {};
-  if (!halClock.localTime(local) || local.tm_year < 100 || local.tm_year > 199) {
+  struct tm today {};
+  if (!halClock.localTime(today) || today.tm_year < 100 || today.tm_year > 199) {
     LOG_DBG("SLP", "Daily: no valid clock, using custom");
     return renderCustomSleepScreen();
   }
 
   char path[20];
-  snprintf(path, sizeof(path), "/daily/%02d-%02d.bmp", local.tm_mon + 1, local.tm_mday);
+  snprintf(path, sizeof(path), "/daily/%02d-%02d.bmp", today.tm_mon + 1, today.tm_mday);
 
   HalFile file;
   if (Storage.openFileForRead("SLP", path, file)) {

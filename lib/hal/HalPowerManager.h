@@ -40,7 +40,10 @@ class HalPowerManager {
 
   // Setup wake up GPIO and enter deep sleep
   // Should be called inside main loop() to handle the currentLockMode
-  void startDeepSleep(HalGPIO& gpio) const;
+  // timerWakeSec > 0 also wakes after that many seconds. On the Xteink C3
+  // boards this keeps the battery connected through sleep (higher standby
+  // drain) instead of cutting power.
+  void startDeepSleep(HalGPIO& gpio, uint32_t timerWakeSec = 0) const;
 
   // Get battery percentage (range 0-100)
   uint16_t getBatteryPercentage() const;
